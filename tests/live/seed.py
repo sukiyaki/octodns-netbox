@@ -188,8 +188,9 @@ IPS = (
     Ip("192.0.0.6/26", "host-192-0-0-6.example,alias-192-0-0-6.example"),
     Ip("192.0.0.65/24", "host-192-0-0-65.example"),
     # Zones café.example. and 113.0.203.in-addr.arpa.: internationalized names.
-    # octoDNS spells café.example. as xn--caf-dma.example., and the query
-    # matches only names that spell the zone that way, in any case. The first
+    # octoDNS spells café.example. as xn--caf-dma.example., and the source
+    # queries both spellings of the zone. These names spell it in IDNA form,
+    # so the Unicode query returns none of them. The first
     # two are one name, xn--hst-sna.xn--caf-dma.example. The last has no IDNA
     # form, because IDNA allows U+200D only in a few scripts.
     Ip("203.0.113.1/24", "höst.XN--CAF-DMA.EXAMPLE"),

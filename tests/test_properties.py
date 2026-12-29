@@ -98,8 +98,8 @@ INVALID_ZONES = [
 ]
 
 # Names in the forward zones, in a sub-zone, in no zone, and with the zone
-# name only as a suffix. NetBox returns a name in café.example. for the query
-# of the zone only in IDNA form.
+# name only as a suffix. A name in café.example. can spell the zone in IDNA
+# form or in Unicode form, and the source queries NetBox for both.
 BASES = [
     "example.test",
     "lab.example.test",
