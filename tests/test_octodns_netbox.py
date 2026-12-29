@@ -734,6 +734,55 @@ def test_populate_skips_a_name_without_an_idna_form_with_a_warning(caplog):
     assert all(warning.startswith(skipped) for warning in warnings)
 
 
+def test_populate_forward_idn_zone_queries_the_unicode_spelling_too():
+    # NetBox matches description__ic as a substring, so the IDNA spelling of
+    # the zone does not return a row whose only name uses the Unicode
+    # spelling. The source asks for both spellings, and a row that holds
+    # both, and so comes back twice, gives its record once.
+    unicode_only = {
+        "id": 1,
+        "address": "203.0.113.10/24",
+        "description": "höst.café.example",
+    }
+    both_spellings = {
+        "id": 2,
+        "address": "203.0.113.11/24",
+        "description": "www.xn--caf-dma.example, www.café.example",
+    }
+
+    def exchange(spelling, results):
+        return {
+            "request": {
+                "method": "GET",
+                "url": (
+                    "http://netbox.example.com/api/ipam/ip-addresses/"
+                    f"?description__ic={spelling}&limit=0"
+                ),
+            },
+            "response": {
+                "status": 200,
+                "json": {
+                    "count": len(results),
+                    "next": None,
+                    "previous": None,
+                    "results": results,
+                },
+            },
+        }
+
+    exchanges = [
+        exchange("xn--caf-dma.example", [both_spellings]),
+        exchange("café.example", [unicode_only, both_spellings]),
+    ]
+    zone = Zone("café.example.", [])
+    with replaying(exchanges):
+        NetboxSource("netbox", **SETTINGS).populate(zone)
+    assert {(record.fqdn, tuple(record.values)) for record in zone.records} == {
+        ("xn--hst-sna.xn--caf-dma.example.", ("203.0.113.10",)),
+        ("www.xn--caf-dma.example.", ("203.0.113.11",)),
+    }
+
+
 # Each description of the idn-case case, and the name that 0.5.0 gave its PTR
 # record on octoDNS 1.10.0, 1.12.0, 1.13.0, and 1.22.0 alike. With one
 # description at a time, 0.5.0 gave the A record the same name, except where a
@@ -949,7 +998,8 @@ def test_populate_keeps_the_other_records_when_octodns_cannot_decode_a_name(
     # the validation error, and the source then skips the name in both modes.
     case = load_case("idn")
     zone_name = "café.example."
-    (exchange,) = case["zones"][zone_name]["exchanges"]
+    # The first exchange is the query for the IDNA spelling of the zone.
+    exchange = case["zones"][zone_name]["exchanges"][0]
     # 203.0.113.4 gets no record for its recorded name a\u200db.<zone> either.
     (row,) = [
         ip

@@ -17,6 +17,7 @@ With `field_name: dns_name`, the source sends `dns_name__ic` and `dns_name__empt
 | Zone or setting | Query string |
 | --- | --- |
 | Forward zone `example.com.` | `description__ic=example.com` |
+| Forward zone `café.example.` | `description__ic=xn--caf-dma.example`, then `description__ic=café.example` |
 | IPv4 reverse zone `2.0.192.in-addr.arpa.` | `description__empty=false&parent=192.0.2.0/24&family=4` |
 | Classless zone `0/26.2.0.192.in-addr.arpa.` | `description__empty=false&parent=192.0.2.0/26&family=4` |
 | IPv6 reverse zone `0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.ip6.arpa.` | `description__empty=false&parent=2001:db8::/64&family=6` |
@@ -73,13 +74,18 @@ Each name gets one form, the form that octoDNS gives the whole name, so the PTR 
 In zone `café.example.`, the descriptions `höst.XN--CAF-DMA.EXAMPLE` and `xn--hst-sna.xn--caf-dma.example` are the same name.
 Both IP addresses become values of one A record, `xn--hst-sna`, which a YAML file shows as `höst`.
 
-The query holds the zone name in IDNA form, `description__ic=xn--caf-dma.example`.
-NetBox returns an IP address only when its field holds that spelling, in any case.
-An IP address whose only name is `höst.café.example` does not come back, and gets no record in zone `café.example.`.
+NetBox matches the `__ic` filter as a substring, in any case, so one query
+cannot return both spellings of the zone name.
+The source therefore asks twice for such a zone: once with the zone name in
+IDNA form, `description__ic=xn--caf-dma.example`, and once with it in Unicode
+form, `description__ic=café.example`.
+An IP address whose only name is `höst.café.example` comes back from the
+second query, and gets its record in zone `café.example.`.
+An IP address whose field holds both spellings comes back from both queries,
+and the source reads it once.
 
 NetBox returns the whole field of each IP address that matches, and the source converts every name in it.
-When one description holds `höst.café.example, www.xn--caf-dma.example`, the second name makes NetBox return the IP address.
-Both names then get records in zone `café.example.`: `xn--hst-sna` and `www`.
+When one description holds `höst.café.example, www.xn--caf-dma.example`, both names get records in zone `café.example.`: `xn--hst-sna` and `www`.
 
 Some labels have no IDNA form, such as a label with a zero width joiner (U+200D) between two Latin letters.
 The source skips such a name and logs a warning that names the IP address.

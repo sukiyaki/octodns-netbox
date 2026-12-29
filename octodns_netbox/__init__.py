@@ -383,9 +383,33 @@ class NetboxSource(BaseSource):  # type: ignore[misc]
                     )
         return records
 
+    def _forward_ip_addresses(self, zone: Zone) -> list[Any]:
+        """The IP addresses whose name field mentions the zone.
+
+        NetBox matches the ``__ic`` filter as a substring, so a forward zone
+        with an IDNA label needs both spellings of its name: octoDNS spells
+        café.example. as xn--caf-dma.example., and a name field that holds
+        only the Unicode spelling, such as höst.café.example, does not
+        contain the IDNA spelling. A row whose field holds both spellings
+        comes back from both queries, so rows are kept once, by ID.
+        """
+        field_name = self.config.field_name
+        spellings = [zone.name.rstrip(".")]
+        decoded = zone.decoded_name.rstrip(".")
+        if decoded != spellings[0]:
+            spellings.append(decoded)
+        seen: set[Any] = set()
+        ipam_records = []
+        for spelling in spellings:
+            for ipam_record in self._ip_addresses({f"{field_name}__ic": spelling}):
+                if ipam_record.id not in seen:
+                    seen.add(ipam_record.id)
+                    ipam_records.append(ipam_record)
+        return ipam_records
+
     def _forward_records(self, zone: Zone, lenient: bool) -> list[ResourceRecord]:
         field_name = self.config.field_name
-        ipam_records = self._ip_addresses({f"{field_name}__ic": zone.name.rstrip(".")})
+        ipam_records = self._forward_ip_addresses(zone)
         records: list[ResourceRecord] = []
         in_sub_zones: dict[tuple[str, str], str] = {}
         for ipam_record in ipam_records:
